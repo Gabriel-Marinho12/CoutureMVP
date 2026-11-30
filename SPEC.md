@@ -244,7 +244,16 @@ próprio: o pedido é fechado pelo WhatsApp e pago por link do Mercado Pago.
   da arte em alta resolução volta na Fase 1.
 - **Conteúdo real é obrigatório antes de publicar.** Entradas marcadas
   `"exemplo": true` no catálogo aparecem com o selo "Exemplo" e não podem ir
-  ao ar. Textos legais são **rascunhos** até revisão do advogado.
+  ao ar. Textos legais são **rascunhos** até revisão do advogado
+  (`marca.textos_legais_revisados`).
+- **Dados exigidos pelo Decreto 7.962/2013 (art. 2º)** antes de publicar:
+  nome empresarial e CNPJ, endereço físico e eletrônico, e as despesas de
+  entrega (`marca.frete`). O build bloqueia a publicação sem eles e, enquanto
+  houver bloqueio, as páginas saem com `noindex` (o GitHub Pages publica
+  cada push na `main`, então a prévia é pública mas não deve ser indexada).
+- **Origem de cada pedido:** links de divulgação levam `utm_source` (e
+  `utm_campaign`), e a mensagem do WhatsApp termina com `Ref.: origem/campanha`.
+  Sem cookies e sem dados pessoais. Ver `GROWTH.md`.
 
 ---
 
@@ -273,8 +282,9 @@ próprio: o pedido é fechado pelo WhatsApp e pago por link do Mercado Pago.
 | `frontend/` (SPA Archive, Register, Verify) | **Congelado.** O visualizador protegido (`viewer.js`) volta na Fase 1 para a arte em alta resolução. |
 | `vitrine/` | **Novo.** Site da Fase 0 (§4). |
 | `DESIGN.md` | Base visual. Atualizar com os componentes da loja e as correções de contraste após a vitrine. |
-| `PRODUCT.md`, `CLAUDE.md` §1 | Reescrever a partir deste spec. |
-| `.impeccable/critique`, brief "Um campo só" | Obsoletos. Ficam como histórico. |
+| `PRODUCT.md`, `CLAUDE.md` §1 | Reescritos a partir deste spec em 2026-11-30. |
+| `GROWTH.md`, `docs/growth/` | **Novo (2026-11-30).** Plano de growth: métricas, experimentos e próximos passos da Fase 0 em diante. |
+| `.impeccable/critique`, brief "Um campo só", `.claude/skills/arquiteto-web3.md` | Obsoletos. Ficam como histórico. |
 
 ---
 

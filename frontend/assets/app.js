@@ -734,11 +734,12 @@
       if (seq !== lookupSeq) return;
       verdict.className = 'verdict is-match';
       verdict.replaceChildren(
-        el('h3', {}, design.status === 'confirmed' ? 'Registered original.' : 'Registration in progress.'),
+        el('h3', {}, design.status === 'confirmed' ? 'Found in the registry.' : 'Registration in progress.'),
         el('dl', { class: 'facts' },
           filename ? [el('dt', {}, 'File'), el('dd', {}, filename)] : [],
           el('dt', {}, 'Piece'), el('dd', {}, design.title),
-          el('dt', {}, 'Designer'), el('dd', {}, design.designer),
+          // Self-declared at registration: there is no identity verification yet (CLAUDE.md §6).
+          el('dt', {}, 'Designer (as declared)'), el('dd', {}, design.designer),
           el('dt', {}, 'Sealed'), el('dd', {}, formatDate(design.registered_at)),
           el('dt', {}, 'Fingerprint'), el('dd', {}, proof(design.sha256)),
           el('dt', {}, 'On-chain memo'), el('dd', {}, proof(design.memo)),

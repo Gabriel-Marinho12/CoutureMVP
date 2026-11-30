@@ -4,9 +4,10 @@
 > primarily a **luxury clothing store** for independent designers, in the
 > Brazilian market, fully custom-built. IP protection of the designer's art is
 > a supporting feature. Brand consulting and the Solana registry and
-> certificates move to phase 2. Where §1 below or `PRODUCT.md` conflicts with
-> `SPEC.md`, SPEC.md wins until they are rewritten. The security rules in
-> §3 still apply in full.
+> certificates move to phase 2. §1 below and `PRODUCT.md` were rewritten from
+> SPEC.md on 2026-11-30; where anything still conflicts with `SPEC.md`,
+> SPEC.md wins. The growth plan (next steps, metrics, experiments) is
+> `GROWTH.md`. The security rules in §3 still apply in full.
 
 Read this whole file before changing code. Sections 3 to 5 are binding rules,
 not suggestions. Each rule exists because a security audit (2026-11-02) found
@@ -17,32 +18,41 @@ vulnerability.
 
 ## 1. Business context (short)
 
-Couture is B2B SaaS + Solana infrastructure that protects independent fashion
-designers' IP and authenticates physical garments.
+Couture is a **luxury clothing brand and store** for independent designers in
+Brazil (`SPEC.md` v2). It turns designers' drawings into made-to-order pieces
+in numbered limited editions, and pays each designer a royalty on the margin
+of every piece sold.
 
-- **Designers:** an upload is hashed (SHA-256) and the hash is written on-chain with
-  SPL Memo v2. This is an **immutable timestamp of possession, NOT proof of
-  legal authorship.** Never write copy, comments or features that claim otherwise.
-- **Portfolio display:** the HTML5 Canvas reassembles a server-scrambled sprite.
-  This is **friction against casual saving and generic scrapers only.** See §6:
-  a script defeats it. Never market or document it as strong protection.
-- **Buyers:** each sale mints a compressed NFT (Metaplex Bubblegum V2) as a
-  certificate of authenticity.
-- **Revenue:** subscriptions plus a commission per certified sale. Every mint
-  costs platform SOL and one Merkle-tree leaf, so **mints are a spend, guard them.**
-- **Planned:** NFC tags signed by the verified designer, KYC of designers,
-  Arweave for metadata, and LangChain DMCA drafting.
+- **Phase 0 (now):** the static storefront in `vitrine/`. Orders close over
+  WhatsApp and are paid by Mercado Pago link; production starts after
+  payment. What to do next is in `GROWTH.md`.
+- **Phase 1 (only if Phase 0 meets its criteria, SPEC.md §3):** an own store
+  with checkout (FastAPI + PostgreSQL, Mercado Pago behind a
+  `PaymentProvider`, Melhor Envio, NF-e). The rules in §3 apply to it.
+- **Phase 2:** the Solana registry and certificates in `backend/` and
+  `frontend/`, frozen today. Their tests must keep passing. `frontend_poc/` is
+  the original PoC (a redirect now); the old `solana_ip_registry.py` no longer
+  exists.
 
-Current state: hackathon PoC turned into an MVP. A FastAPI backend lives in
-`backend/app/` and a static frontend in `frontend/`, which is GitHub Pages
-compatible. `frontend_poc/` is the original PoC. The old
-`solana_ip_registry.py` no longer exists.
+Claims that code, comments and copy must never make:
+- An on-chain hash is an **immutable timestamp of possession, NOT proof of
+  legal authorship.**
+- The canvas viewer is **friction against casual saving and generic scrapers
+  only.** See §6: a script defeats it. Never market or document it as strong
+  protection.
+- Storefront: product photos are photos of the real pilot piece, AI images are
+  labelled as illustrations, example content never goes live, and edition
+  sizes are real.
+
+Every mint costs platform SOL and one Merkle-tree leaf, so **mints are a
+spend, guard them.**
 
 ## 2. Code map
 
 | Path | Role |
 |---|---|
-| `vitrine/` | **Phase 0 storefront (current focus).** Edit `catalog.json`, run `python vitrine/build.py` (stdlib only), output in `vitrine/site/`. `--strict` fails while example content, missing photos, or missing WhatsApp, CNPJ or e-mail would block publishing. **Fluidity is a requirement (luxury site):** keep the cross-document view transitions, the speculation-rules prerender, the generated versioned service worker (`site/sw.js`, which precaches every page) and the `?v=` content hashes on assets. The nav indicator in `assets/site.js` follows clicks and the section in view: new home sections that have a nav item need `id` plus `data-section` on that item. Load page-specific JS only on its page. Test with `prefers-reduced-motion` too. |
+| `vitrine/` | **Phase 0 storefront (current focus).** Edit `catalog.json`, run `python vitrine/build.py` (stdlib only), output in `vitrine/site/`. Broken input (bad slug, unknown designer, photo file missing from `vitrine/fotos/`) stops the build. `--strict` also fails while anything blocks publishing: example content, pieces without photos, missing WhatsApp, supplier data required by Decreto 7.962/2013 (company name, CNPJ, address, e-mail), shipping terms (`marca.frete`), or legal texts not yet reviewed (`marca.textos_legais_revisados`). While blocked, every page carries `noindex` (GitHub Pages publishes every push to main). Output is written with LF and assets are hashed with normalised line endings, so a rebuild on any OS only changes what really changed. The Pix price is floored (never less discount than announced). `site.js` keeps `utm_source`/`utm_campaign` in `sessionStorage` and `encomenda.js` appends `Ref.:` to the WhatsApp message: never add cookies or send personal data anywhere. **Fluidity is a requirement (luxury site):** keep the cross-document view transitions, the speculation-rules prerender, the generated versioned service worker (`site/sw.js`, which precaches every page) and the `?v=` content hashes on assets. The nav indicator in `assets/site.js` follows clicks and the section in view: new home sections that have a nav item need `id` plus `data-section` on that item. Load page-specific JS only on its page. Test with `prefers-reduced-motion` too. |
+| `GROWTH.md`, `docs/growth/` | Growth plan, experiment backlog and the order-log template. **This repository is public: never commit client or order data** (names, phones, addresses, measurements); the log lives in a private spreadsheet. |
 | `backend/app/main.py` | HTTP API, `WriteGuard` middleware, auth (`principal_for`, `require_principal`), input cleaning |
 | `backend/app/config.py` | Settings from env/.env, `parse_api_keys` (key → principal) |
 | `backend/app/registration.py` | Registration jobs, certificate issuance rules, public views, recovery |

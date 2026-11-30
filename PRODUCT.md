@@ -2,100 +2,109 @@
 
 <!-- impeccable:product-schema 1 -->
 
+> Rewritten on 2026-11-30 from `SPEC.md` v2 (2026-11-03), as SPEC.md §6
+> asks. Where this file and SPEC.md disagree, SPEC.md wins. The previous
+> version (on-chain IP registry as the product) is in git history.
+
 ## Platform
 
-web
+web (a static storefront, mobile first; orders close over WhatsApp)
 
 ## Users
 
-**Primary: the independent fashion designer.** They work alone or in a small
-studio, have no legal team, and publish portfolio work that fast-fashion
-manufacturers can scrape and copy. Their jobs on Couture:
+**Primary: the client.** A Brazilian who buys authorial luxury fashion and
+**accepts waiting a few weeks** for a piece made for them. They want
+exclusivity, the story behind the piece and a purchase they can trust. On the
+storefront they:
 
-1. Seal a new design the moment it exists (upload → SHA-256 → Solana).
-2. Show the collection publicly without handing out saveable files.
-3. Issue a certificate of authenticity to a buyer when a piece sells.
+1. Discover the collection and the designers behind it.
+2. Choose a piece, a size (with a body-measurement table) and options from a
+   closed menu (fabric, colour, length, embroidered initials).
+3. Start the order over WhatsApp with the order slip already filled in,
+   confirm size, lead time and payment with a person, and pay by Pix or card
+   through a Mercado Pago link.
 
-**Secondary: buyers and resellers.** They verify a file or fingerprint against
-the registry and hold the certificate (a cNFT) for a garment they bought. They
-need no account and no access key.
-
-B2B brand/studio teams are part of the business model (subscriptions), but they
-are not the primary user of the current interface.
+**Secondary: the designer.** A fashion student, artist or independent creator
+who has designs but no capital, atelier or brand. They apply with a technical
+sheet, license the design to Couture and earn a royalty on every piece sold.
+They want to see their work become a product, be credited for it and not have
+the idea copied.
 
 ## Product Purpose
 
-Couture gives independent designers an immediate, inexpensive and verifiable
-record that they possessed a design at a given moment, a way to display their
-work with friction against casual copying, and a link between a sold garment
-and an on-chain certificate.
-
-Success means a designer can seal a design in under a minute, without crypto
-knowledge, and later point anyone to a public, independent proof of it.
+Sell luxury made-to-order pieces developed from independent designers'
+drawings, with no stock: Couture develops each design once (pattern and pilot
+piece), photographs the pilot, and produces each piece only after payment, in a
+numbered limited edition. Phase 0 succeeds when the first pieces get paid
+orders at the planned margin, are delivered on time and without defects, and
+the designers want to continue (SPEC.md §3).
 
 ## Positioning
 
-- An **immutable on-chain timestamp of possession** (SPL Memo on Solana) that
-  is created automatically at upload, carries no personal data and can be
-  verified by anyone without trusting Couture.
-- It is **not proof of legal authorship.** It strengthens a designer's
-  position in a dispute when combined with off-chain evidence (dated sketches,
-  files). Every surface must keep this distinction.
+- **Authorial pieces, made for you:** each piece is cut and sewn after the
+  order, from a design selected by Couture and developed by a professional
+  pattern-maker and atelier. Curation is part of the luxury: not every design
+  gets in.
+- **The designer earns from every piece:** a royalty on the margin of each
+  sale, from the first one, with a statement per sale. The designer remains the
+  author and is always credited.
+- **Real rarity:** numbered limited editions of a declared size.
 
 ## Operating Context
 
-- **Studio:** register (live stream of steps: received → fingerprinted →
-  submitted with transaction link → sealed), the protected collection, and
-  certificate issuance (needs an access key).
-- **Public:** verify by dropping a file (hashed locally, never uploaded) or
-  pasting a fingerprint, and view certificates and metadata from wallets and
-  explorers.
-- Proof lives on Solana explorers (devnet today). Certificates live in buyers'
-  wallets.
+- **Storefront (`vitrine/`):** home (collection, how ordering works,
+  designers), a page per piece (photos of the pilot, price with installments
+  and the Pix price, edition and lead time, sizes, options, composition and
+  care, the designer), a page per designer, "Como funciona" and privacy.
+- **Ordering:** WhatsApp, with personal service, which is part of the luxury in
+  Phase 0. Payment by Mercado Pago link. No checkout, account or card data on
+  the site.
+- **Production:** one pattern and one pilot per design, approved by Couture;
+  then each sold piece by a partner atelier, quality check, packaging and
+  tracked delivery.
 
 ## Capabilities and Constraints
 
-- **Stack:** static frontend in `frontend/` (plain HTML/CSS/JS, GitHub Pages
-  compatible) and a FastAPI backend with a Node/Metaplex sidecar in `backend/`.
-  Security rules are in `CLAUDE.md` and are binding.
-- **Protected display:** the HTML5 Canvas reassembles a server-scrambled tile
-  sprite, with a watermark, blocked saving and blur on focus loss. This is
-  **friction against casual saving and generic scrapers, not protection
-  against screenshots or a determined scraper.** Never describe it as
-  "unstealable".
-- **Certificates:** compressed NFTs (Metaplex Bubblegum V2), one per order
-  (`order_id`). Only the designer who registered a design can certify it.
-- **Network:** Solana devnet today. Mainnet is not live.
-- **Languages:** the product must support **English and Portuguese**. The
-  current UI is English-only, so i18n is not yet implemented.
-- **Planned, not built** (never present as available): designer KYC, NFC tags
-  signed by the designer, Arweave storage, AI-drafted DMCA notices, and a
-  dispute flow.
+- **Stack:** a static site generated by `vitrine/build.py` (Python standard
+  library) from `vitrine/catalog.json` and served by GitHub Pages. It works
+  without JavaScript; JS only fills in the order message and smooths
+  navigation. Security rules are in `CLAUDE.md` and are binding.
+- **Lead time:** about 4 weeks of production, shown on every piece and
+  confirmed before payment.
+- **Legal:** CDC and Decreto 7.962/2013 (supplier identification, total price,
+  shipping costs, right of withdrawal) and LGPD. Legal texts are drafts until a
+  lawyer reviews them; the build keeps the site unpublishable until then.
+- **Language:** Portuguese (Brazil). English and international sales are
+  Phase 2.
+- **Planned, not available** (never present as available): an own checkout
+  (Phase 1), client accounts, brand consulting, the made-to-measure "atelier"
+  line, and the Solana registry and certificates that live frozen in
+  `backend/` and `frontend/` (Phase 2).
 
 ## Brand Commitments
 
-- Name: **Couture**. The current site uses a wordmark with a hairline monogram
-  "C" (`frontend/`).
-- Voice: precise and restrained. It claims only what the technology proves,
-  and never overstates legal or anti-copy guarantees.
+- Name: **Couture** (still an open decision, SPEC.md §7). The wordmark uses a
+  hairline monogram "C".
+- Voice: precise and restrained, in Portuguese. It claims only what is true of
+  the piece, the designer and the process.
 
 ## Evidence on Hand
 
-- **Usable:** real transactions on Solana devnet (explorer links produced by the
-  registry) as live, verifiable proof.
-- **Do not use:** the hackathon submission and the early validation with
-  designers are not cleared for public copy. There are no testimonials,
-  customer logos, press, user counts, pricing or benchmarks, and none may be
-  fabricated.
+- **Usable:** only real content approved by the people in it: photos of real
+  pilot pieces, designers who agreed to appear, real prices and lead times.
+- **Do not use:** example content (`"exemplo": true` in the catalog), the
+  hackathon submission and the early validation with designers (not cleared
+  for public copy). There are no testimonials, client photos, press, sales
+  numbers or benchmarks yet, and none may be fabricated.
 
 ## Product Principles
 
-1. **Claim only what is provable.** A timestamp is not authorship, and
-   friction is not protection.
-2. **Crypto stays invisible to the designer.** No wallet is required to seal a
-   design, and on-chain proof appears as a plain, checkable link.
-3. **Verification is open to anyone.** No account is needed, and files are
-   hashed locally and never uploaded to verify.
-4. **The original never leaves the server.** Only derivatives are shown.
-5. **Every irreversible or paid action is explicit.** Sealing and certifying
-   say what will happen on-chain before it happens.
+1. **Claim only what is true.** Product photos are photos of the real pilot
+   piece. AI images of a design are labelled as illustrations, never shown as
+   the piece (misleading advertising is a CDC risk).
+2. **The designer is always credited**, on every piece, page and package.
+3. **Rarity is honest.** Edition sizes are declared and kept.
+4. **Every condition is visible before payment:** total price, installments,
+   Pix price, shipping, lead time, size, options and the right of withdrawal.
+5. **A person confirms every order.** The client talks to Couture before
+   paying, and nothing is charged on the site.
