@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Couture</title>
-  <meta name="description" content="Couture protects haute couture designs with on-chain proof of authorship and certificates of authenticity.">
+  <meta name="description" content="Couture records each design's SHA-256 fingerprint on Solana as a dated proof of possession, and issues certificates of authenticity for sold pieces.">
   <meta name="theme-color" content="#f4efe6">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,8 +30,8 @@
     <section class="view" id="view-collection" data-view="collection">
       <div class="hero">
         <p class="eyebrow">Maison registry</p>
-        <h1 class="display">Every design,<br><em>provably yours.</em></h1>
-        <p class="lede">Each piece in the collection is fingerprinted and sealed on Solana the moment it is created. What you see here is rendered, never served.</p>
+        <h1 class="display">Every design,<br><em>on the record.</em></h1>
+        <p class="lede">Each piece in the collection was fingerprinted when it was registered, and the fingerprint sealed on Solana with its date. What you see here is reassembled from scrambled tiles, never served as an image file.</p>
       </div>
       <div class="gallery-status" id="gallery-status" role="status"></div>
       <div class="gallery" id="gallery"></div>
@@ -48,7 +48,7 @@
           <ol class="principles">
             <li><span>I</span>Fingerprint computed in your browser and verified by the server.</li>
             <li><span>II</span>Only the fingerprint goes on-chain. Never the design, never your name.</li>
-            <li><span>III</span>A public, permanent record you can cite in any dispute.</li>
+            <li><span>III</span>A public, dated record of possession that supports your sketches and files in a dispute. It is not proof of authorship.</li>
           </ol>
         </div>
 
@@ -102,7 +102,7 @@
         <div class="split-intro">
           <p class="eyebrow">Provenance</p>
           <h2 class="title">Verify a design</h2>
-          <p class="lede">Drop any file to check whether it matches a registered original, or paste a fingerprint. The comparison happens on the exact bytes: a single altered pixel produces a different fingerprint.</p>
+          <p class="lede">Drop any file to check whether it matches a registered design, or paste a fingerprint. The comparison happens on the exact bytes: a single altered pixel produces a different fingerprint.</p>
         </div>
         <div class="card">
           <label class="drop drop-compact" id="verify-drop">
@@ -167,7 +167,7 @@
 
   <footer class="colophon">
     <span>Couture</span>
-    <span>Authorship sealed on Solana</span>
+    <span>Fingerprints sealed on Solana</span>
   </footer>
 
   <script src="config.js"></script>

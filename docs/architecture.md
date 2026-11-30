@@ -1,5 +1,27 @@
 # CoutureMVP - System Architecture
 
+> Since the 2026-11-03 direction change (`SPEC.md`), the product in front of
+> clients is the Phase 0 storefront in `vitrine/` (section 0). Sections 1 to 4
+> describe the on-chain registry (`backend/` + `frontend/`), frozen until
+> Phase 2.
+
+## 0. Storefront (Phase 0, `vitrine/`)
+
+```text
+vitrine/catalog.json ──▶ python vitrine/build.py ──▶ vitrine/site/  (static, served by GitHub Pages)
+                          │ validates: errors stop the build; publishing blockers
+                          │ (example content, missing photos, supplier data, shipping
+                          │ terms, unreviewed legal texts) keep `noindex` on every page
+                          ▼
+[ Client ] piece page ── "Encomendar" ──▶ wa.me link with the order slip (piece, size,
+                                          options, `Ref.:` campaign tag from utm_ params)
+                                          ──▶ WhatsApp: confirmation ──▶ Mercado Pago payment link
+```
+
+No checkout, no backend and no cookies. `assets/site.js` keeps the visit's
+`utm_source`/`utm_campaign` in `sessionStorage` only, so every order message
+names the channel it came from (see `GROWTH.md`, measurement).
+
 ## 1. Data flow
 
 ```text
@@ -39,8 +61,8 @@ Metaplex maintains official SDKs only for JavaScript and Rust. Bubblegum V2 inst
 1. Originals never leave the server. Views are downscaled (max 1600 px) with a burned-in fingerprint mark.
 2. Each view is a freshly shuffled 8×8 tile sprite. Each tile carries a 2 px extruded border, so lossy compression cannot bleed between tiles. It is decoded into an `ImageBitmap`, never an `<img>` or URL.
 3. Protected canvases refuse `toDataURL`, `toBlob`, `captureStream` and `getImageData`.
-4. Context menu, drag, copy, select, save/print/view-source shortcuts and printing are blocked. PrintScreen clears the clipboard.
+4. Only on the viewer stage and only while the viewer is open: context menu, drag, copy, cut and selection are blocked, and Ctrl/Cmd+S and Ctrl/Cmd+P are intercepted. Nothing else on the page is blocked and the clipboard is never touched, so fingerprints, signatures and links stay copyable (CLAUDE.md §5). Canvases are hidden from print by CSS, and PrintScreen veils the work for a moment.
 5. The viewer veils itself when the window loses focus or the tab is hidden.
 6. A diagonal watermark with the viewer's session id is drawn over every rendering.
 
-None of this can stop a screenshot. Its purpose is to defeat casual saving and generic scrapers. Proof of authorship comes from the on-chain registration.
+None of this can stop a screenshot or a determined scraper. Its purpose is friction against casual saving and generic scrapers. The on-chain registration is a dated proof of possession, not proof of authorship (PRODUCT.md, Positioning).

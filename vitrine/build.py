@@ -15,6 +15,7 @@ import json
 import re
 import shutil
 import sys
+from decimal import ROUND_FLOOR, Decimal
 from html import escape
 from pathlib import Path
 from urllib.parse import quote
@@ -27,6 +28,11 @@ MEDIDAS = {"busto": "Busto", "cintura": "Cintura", "quadril": "Quadril", "compri
 # Content hash per asset, appended as ?v=: browsers may cache assets for as
 # long as they like, and every rebuild that changes a file changes its URL.
 ASSET_VERSION: dict[str, str] = {}
+
+# While anything blocks publishing (example content, missing supplier data...)
+# every page carries `noindex`: GitHub Pages serves each push to main, so the
+# preview is public, but search engines must not index it.
+BUILD = {"preview": True}
 
 # Prerender same-site pages on hover/touch, so clicks open instantly
 # (Speculation Rules API; ignored by browsers without support).
@@ -94,7 +100,48 @@ def brl(value: float) -> str:
     return f"R$ {whole}" if cents == "00" else f"R$ {whole},{cents}"
 
 
+def pix_price(preco: float, desconto_percentual: float) -> int:
+    """Preço no Pix em reais inteiros, arredondado para baixo.
+
+    O desconto anunciado é uma oferta (CDC art. 30): o valor cobrado nunca pode
+    dar menos desconto do que o percentual divulgado. `round()` do Python
+    arredonda metades para o par (R$ 845,50 virava R$ 846) e a conta em float
+    erra centavos; Decimal com piso garante pelo menos o desconto anunciado.
+    """
+    exato = Decimal(str(preco)) * (100 - Decimal(str(desconto_percentual))) / 100
+    return int(exato.to_integral_value(rounding=ROUND_FLOOR))
+
+
+def installments(marca: dict) -> int:
+    return int(marca.get("parcelas_sem_juros") or 1)
+
+
+def public_url(marca: dict, path: str) -> str | None:
+    """URL absoluta de `path` (relativo à raiz do site), se o site já tem endereço público."""
+    base = marca.get("url_publica")
+    return f"{base.rstrip('/')}/{quote(path, safe='/')}" if base else None
+
+
 # ---- validação ----------------------------------------------------------------
+
+
+def photo_exists(path: str) -> bool:
+    """A foto precisa estar dentro de vitrine/fotos/ (só essa pasta vai para o site)."""
+    full = (ROOT / path).resolve()
+    return full.is_relative_to((ROOT / "fotos").resolve()) and full.is_file()
+
+
+# Decreto 7.962/2013, art. 2º: o site que oferta produtos deve informar, em local
+# de destaque, o nome empresarial e o CNPJ (I), o endereço físico e eletrônico
+# (II) e as despesas de entrega (IV).
+REQUIRED_BRAND_FIELDS = (
+    ("whatsapp", "o botão Encomendar não funciona"),
+    ("razao_social", "o Decreto 7.962/2013 (art. 2º, I) exige o nome empresarial"),
+    ("cnpj", "o Decreto 7.962/2013 (art. 2º, I) exige o CNPJ"),
+    ("endereco", "o Decreto 7.962/2013 (art. 2º, II) exige o endereço físico"),
+    ("email", "o Decreto 7.962/2013 (art. 2º, II) exige o endereço eletrônico"),
+    ("frete", "o Decreto 7.962/2013 (art. 2º, IV) exige informar as despesas de entrega"),
+)
 
 
 def validate(cat: dict) -> tuple[list[str], list[str]]:
@@ -106,6 +153,14 @@ def validate(cat: dict) -> tuple[list[str], list[str]]:
     for item in [*cat["designers"], *cat["pecas"]]:
         if not SLUG.match(item.get("slug", "")):
             errors.append(f"slug inválido: {item.get('slug')!r} (use minúsculas, números e hífens)")
+    pct = marca.get("desconto_pix_percentual") or 0
+    if not isinstance(pct, (int, float)) or not 0 <= pct < 100:
+        errors.append("marca.desconto_pix_percentual deve ser um número de 0 a 99")
+    if not isinstance(marca.get("parcelas_sem_juros") or 1, int) or installments(marca) < 1:
+        errors.append("marca.parcelas_sem_juros deve ser um número inteiro (1 = sem parcelamento)")
+    for designer in cat["designers"]:
+        if designer.get("foto") and not photo_exists(designer["foto"]):
+            errors.append(f"{designer['slug']}: foto {designer['foto']!r} não encontrada em vitrine/fotos/")
     for peca in cat["pecas"]:
         if peca["designer"] not in designers:
             errors.append(f"{peca['slug']}: designer {peca['designer']!r} não existe")
@@ -113,26 +168,37 @@ def validate(cat: dict) -> tuple[list[str], list[str]]:
             errors.append(f"{peca['slug']}: precisa de pelo menos um tamanho")
         if not isinstance(peca.get("preco"), (int, float)) or peca["preco"] <= 0:
             errors.append(f"{peca['slug']}: preço inválido")
+        for src in peca.get("fotos") or []:
+            if not photo_exists(src):
+                errors.append(f"{peca['slug']}: foto {src!r} não encontrada em vitrine/fotos/")
         if not peca.get("fotos"):
             blockers.append(f"{peca['slug']}: sem fotos da piloto")
     for item in [*cat["designers"], *cat["pecas"]]:
         if item.get("exemplo"):
             blockers.append(f"{item['slug']}: conteúdo de exemplo")
-    for field, why in (("whatsapp", "o botão Encomendar não funciona"),
-                       ("cnpj", "o CDC exige identificar o fornecedor"),
-                       ("razao_social", "o CDC exige identificar o fornecedor"),
-                       ("email", "canal de contato obrigatório")):
+    for field, why in REQUIRED_BRAND_FIELDS:
         if not marca.get(field):
             blockers.append(f"marca.{field} vazio: {why}")
-    blockers.append("textos de trocas e privacidade são rascunhos: revisar com advogado")
+    if not marca.get("textos_legais_revisados"):
+        blockers.append("textos de trocas e privacidade são rascunhos: revisar com advogado, "
+                        "depois marcar marca.textos_legais_revisados = true")
     return errors, blockers
 
 
 # ---- peças de layout ------------------------------------------------------------
 
 
-def head(title: str, description: str, root: str, canonical: str | None, extra: str = "") -> str:
-    canon = f'<link rel="canonical" href="{e(canonical)}">' if canonical else ""
+def head(title: str, description: str, root: str, canonical: str | None, extra: str = "", *,
+         site_name: str, image: str | None = None) -> str:
+    # Open Graph: the preview WhatsApp and Instagram show when a link is shared.
+    # og:url and og:image need absolute URLs, so they appear once url_publica is set.
+    meta = []
+    if BUILD["preview"]:
+        meta.append('<meta name="robots" content="noindex">')
+    if canonical:
+        meta += [f'<link rel="canonical" href="{e(canonical)}">', f'<meta property="og:url" content="{e(canonical)}">']
+    if image:
+        meta.append(f'<meta property="og:image" content="{e(image)}">')
     return f"""<!DOCTYPE html>
 <html lang="pt-BR" data-sw="{root}sw.js">
 <head>
@@ -141,10 +207,13 @@ def head(title: str, description: str, root: str, canonical: str | None, extra: 
 <meta name="view-transition" content="same-origin">
 <title>{e(title)}</title>
 <meta name="description" content="{e(description)}">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:site_name" content="{e(site_name)}">
 <meta property="og:title" content="{e(title)}">
 <meta property="og:description" content="{e(description)}">
 <meta name="theme-color" content="#f4efe6">
-{canon}
+{chr(10).join(meta)}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
@@ -187,6 +256,9 @@ def footer(root: str, marca: dict, *, order: bool = False) -> str:
     if marca.get("instagram"):
         handle = marca["instagram"].lstrip("@")
         contatos.append(f'<a href="https://instagram.com/{e(handle)}" rel="noopener">@{e(handle)}</a>')
+    # Designer applications are the supply side of the business: give them a direct route.
+    escreva = (f'<a href="{e("mailto:" + marca["email"] + "?subject=" + quote("Candidatura de designer"))}">Escreva para nós</a>'
+               if marca.get("email") else "Escreva para nós")
     return f"""
 </main>
 <footer class="colophon">
@@ -201,7 +273,7 @@ def footer(root: str, marca: dict, *, order: bool = False) -> str:
     {''.join(contatos)}
   </nav>
   <p class="colophon-legal">{fornecedor or 'Dados do fornecedor a definir (razão social, CNPJ e endereço).'}</p>
-  <p class="colophon-legal">Você desenha? Estamos selecionando designers para as próximas coleções. Escreva para nós.</p>
+  <p class="colophon-legal">Você desenha? Estamos selecionando designers para as próximas coleções. {escreva}.</p>
 </footer>
 <script src="{asset(root, 'site.js')}" defer></script>
 {f'<script src="{asset(root, "encomenda.js")}" defer></script>' if order else ''}
@@ -220,18 +292,22 @@ def exemplo(item: dict) -> str:
     return '<span class="exemplo" title="Conteúdo de exemplo: substitua antes de publicar">Exemplo</span>' if item.get("exemplo") else ""
 
 
-def placeholder(label: str) -> str:
-    return f"""<svg class="placeholder" viewBox="0 0 300 400" role="img" aria-label="{e(label)}">
+PIECE_PENDING = "Foto da piloto em breve"
+PORTRAIT_PENDING = "Retrato em breve"
+
+
+def placeholder(label: str, note: str = PIECE_PENDING) -> str:
+    return f"""<svg class="placeholder" viewBox="0 0 300 400" role="img" aria-label="{e(label)} ({e(note.lower())})">
   <rect x="0.5" y="0.5" width="299" height="399" class="ph-ground"/>
   <rect x="18.5" y="18.5" width="263" height="363" class="ph-rule"/>
   <text x="150" y="232" text-anchor="middle" class="ph-mark">C</text>
-  <text x="150" y="350" text-anchor="middle" class="ph-note">Foto da piloto em breve</text>
+  <text x="150" y="350" text-anchor="middle" class="ph-note">{e(note)}</text>
 </svg>"""
 
 
-def photo(src: str | None, alt: str, root: str, *, eager: bool = False) -> str:
+def photo(src: str | None, alt: str, root: str, *, eager: bool = False, pending: str = PIECE_PENDING) -> str:
     if not src:
-        return placeholder(alt)
+        return placeholder(alt, pending)
     loading = 'fetchpriority="high"' if eager else 'loading="lazy"'
     return f'<img src="{root}{e(src)}" alt="{e(alt)}" {loading} decoding="async">'
 
@@ -240,12 +316,11 @@ def price_lines(peca: dict, marca: dict) -> str:
     preco = peca["preco"]
     lines = [f'<p class="price">{brl(preco)}</p>']
     terms = []
-    if marca.get("parcelas_sem_juros", 1) > 1:
-        n = marca["parcelas_sem_juros"]
+    if installments(marca) > 1:
+        n = installments(marca)
         terms.append(f"em até {n}× de {brl(round(preco / n, 2))} sem juros")
     if marca.get("desconto_pix_percentual"):
-        pix = round(preco * (1 - marca["desconto_pix_percentual"] / 100))
-        terms.append(f"{brl(pix)} no Pix")
+        terms.append(f"{brl(pix_price(preco, marca['desconto_pix_percentual']))} no Pix")
     if terms:
         lines.append(f'<p class="price-terms">{" · ".join(terms)}</p>')
     return "".join(lines)
@@ -301,7 +376,7 @@ def page_home(cat: dict) -> str:
     designer_items = "".join(f"""
 <li class="designer">
   <a href="designers/{d['slug']}/index.html">
-    <span class="designer-frame">{photo(d.get('foto'), d['nome'], root)}</span>
+    <span class="designer-frame">{photo(d.get('foto'), d['nome'], root, pending=PORTRAIT_PENDING)}</span>
     <span class="designer-name">{e(d['nome'])} {exemplo(d)}</span>
     <span class="designer-meta">{e(d.get('formacao', ''))} · {e(d.get('cidade', ''))}</span>
   </a>
@@ -331,7 +406,9 @@ def page_home(cat: dict) -> str:
   <p class="lede">Cada designer licencia seus desenhos para a Couture e recebe parte de cada peça vendida.</p>
   <ul class="designers">{designer_items}</ul>
 </section>"""
-    return (head(f"{marca['nome']} · {marca['frase']}", marca["descricao"], root, marca.get("url_publica"))
+    cover = next((p["fotos"][0] for p in pecas if p.get("fotos")), None)
+    return (head(f"{marca['nome']} · {marca['frase']}", marca["descricao"], root, public_url(marca, ""),
+                 site_name=marca["nome"], image=cover and public_url(marca, cover))
             + masthead(root, "", marca) + body + footer(root, marca))
 
 
@@ -374,16 +451,22 @@ def page_piece(peca: dict, cat: dict) -> str:
     else:
         cta = '<span class="button is-disabled" aria-disabled="true">Encomendas em breve</span>'
 
+    url = public_url(marca, f"pecas/{peca['slug']}/")
+    images = [public_url(marca, src) for src in peca.get("fotos") or []] if url else []
     ld = {
         "@context": "https://schema.org", "@type": "Product", "name": peca["nome"],
         "description": peca["descricao"], "category": peca.get("categoria"),
         "brand": {"@type": "Brand", "name": marca["nome"]},
         "offers": {"@type": "Offer", "priceCurrency": "BRL", "price": peca["preco"],
-                   "availability": "https://schema.org/PreOrder"},
+                   "availability": "https://schema.org/PreOrder",
+                   "itemCondition": "https://schema.org/NewCondition"},
     }
-    if marca.get("url_publica"):
-        ld["url"] = f"{marca['url_publica'].rstrip('/')}/pecas/{peca['slug']}/"
+    if url:
+        ld["url"] = ld["offers"]["url"] = url
+    if images:
+        ld["image"] = images
     jsonld = '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace("</", "<\\/") + "</script>"
+    frete = f"\n      <li>{e(marca['frete'])}</li>" if marca.get("frete") else ""
 
     body = f"""
 <nav class="crumbs" aria-label="Você está em"><a href="{root}index.html#colecao">Coleção</a><span aria-hidden="true">/</span><span aria-current="page">{e(peca['nome'])}</span></nav>
@@ -395,7 +478,7 @@ def page_piece(peca: dict, cat: dict) -> str:
     {price_lines(peca, marca)}
     <ul class="facts">
       <li>Feita para você em cerca de {prazo} semanas</li>
-      <li>Edição limitada de {peca['edicao']} peças, numeradas</li>
+      <li>Edição limitada de {peca['edicao']} peças, numeradas</li>{frete}
     </ul>
     <form class="order" id="ficha" data-peca="{e(peca['nome'])}" data-designer="{e(designer['nome'])}" novalidate>
       <fieldset class="option">
@@ -431,7 +514,7 @@ def page_piece(peca: dict, cat: dict) -> str:
   </div>
 </section>"""
     title = f"{peca['nome']}, de {designer['nome']} · {marca['nome']}"
-    return (head(title, peca["descricao"], root, marca.get("url_publica") and f"{marca['url_publica'].rstrip('/')}/pecas/{peca['slug']}/", jsonld)
+    return (head(title, peca["descricao"], root, url, jsonld, site_name=marca["nome"], image=images[0] if images else None)
             + masthead(root, "", marca) + body + footer(root, marca, order=True))
 
 
@@ -443,7 +526,7 @@ def page_designer(designer: dict, cat: dict) -> str:
     body = f"""
 <nav class="crumbs" aria-label="Você está em"><a href="{root}index.html#designers">Designers</a><span aria-hidden="true">/</span><span aria-current="page">{e(designer['nome'])}</span></nav>
 <section class="designer-intro">
-  <div class="designer-portrait">{photo(designer.get('foto'), designer['nome'], root, eager=True)}</div>
+  <div class="designer-portrait">{photo(designer.get('foto'), designer['nome'], root, eager=True, pending=PORTRAIT_PENDING)}</div>
   <div>
     <h1 class="title">{e(designer['nome'])} {exemplo(designer)}</h1>
     <p class="designer-meta">{e(designer.get('formacao', ''))} · {e(designer.get('cidade', ''))}</p>
@@ -454,7 +537,10 @@ def page_designer(designer: dict, cat: dict) -> str:
   <h2 class="title" id="pecas-titulo">Peças</h2>
   {'<ul class="grid">' + cards + '</ul>' if pecas else '<p class="empty">As primeiras peças estão em produção.</p>'}
 </section>"""
-    return (head(f"{designer['nome']} · {marca['nome']}", designer["bio"][:155], root, None)
+    portrait = designer.get("foto")
+    return (head(f"{designer['nome']} · {marca['nome']}", designer["bio"][:155], root,
+                 public_url(marca, f"designers/{designer['slug']}/"), site_name=marca["nome"],
+                 image=portrait and public_url(marca, portrait))
             + masthead(root, "designers", marca) + body + footer(root, marca))
 
 
@@ -472,20 +558,41 @@ def page_how(cat: dict) -> str:
   <p>O prazo de produção aparece em cada peça e é confirmado com você antes do pagamento. A referência é de cerca de {prazo} semanas, mais o tempo de entrega.</p>
 
   <h2 class="subtitle">Pagamento</h2>
-  <p>Pix ou cartão de crédito, por link seguro do Mercado Pago enviado no atendimento.{f" No Pix, {marca['desconto_pix_percentual']}% de desconto." if marca.get('desconto_pix_percentual') else ''}{f" No cartão, em até {marca['parcelas_sem_juros']}× sem juros." if marca.get('parcelas_sem_juros', 1) > 1 else ''} Nenhum dado de cartão passa pela Couture.</p>
+  <p>Pix ou cartão de crédito, por link seguro do Mercado Pago enviado no atendimento.{f" No Pix, {marca['desconto_pix_percentual']}% de desconto." if marca.get('desconto_pix_percentual') else ''}{f" No cartão, em até {installments(marca)}× sem juros." if installments(marca) > 1 else ''} Nenhum dado de cartão passa pela Couture.</p>
+
+  <h2 class="subtitle">Entrega</h2>
+  <p>{e(marca['frete']) if marca.get('frete') else 'O valor e o prazo do frete são informados no atendimento, antes do pagamento.'}</p>
 
   <h2 class="subtitle">Tamanhos e ajustes</h2>
   <p>Cada peça tem uma tabela de medidas do corpo. Se você estiver entre dois tamanhos, fale com a gente antes de pagar.</p>
 
   <h2 class="subtitle" id="trocas">Trocas e devoluções</h2>
-  <!-- RASCUNHO: revisar com advogado antes de publicar (CDC art. 49 e peças sob encomenda/personalizadas). -->
-  <p>Você pode desistir da compra em até 7 dias após receber a peça, como prevê o Código de Defesa do Consumidor, com reembolso integral. Se houver qualquer defeito de produção, refazemos ou reembolsamos a peça.</p>
+  <!-- RASCUNHO: revisar com advogado antes de publicar (CDC art. 49 e peças sob encomenda/personalizadas; Decreto 7.962/2013, art. 5º). -->
+  <p>Você pode desistir da compra em até 7 dias após receber a peça, como prevê o Código de Defesa do Consumidor, com reembolso integral. Para desistir, basta nos avisar {withdrawal_channels(marca)}. Se houver qualquer defeito de produção, refazemos ou reembolsamos a peça.</p>
 
   <h2 class="subtitle">Designers</h2>
   <p>Os designers licenciam seus desenhos para a Couture e recebem parte de cada peça vendida. O desenho continua sendo deles e o nome deles acompanha cada peça.</p>
 </article>"""
-    return (head(f"Como funciona · {marca['nome']}", "Encomenda, prazo de produção, pagamento e trocas.", root, None)
+    return (head(f"Como funciona · {marca['nome']}", "Encomenda, prazo de produção, pagamento, entrega e trocas.", root,
+                 public_url(marca, "como-funciona/"), site_name=marca["nome"])
             + masthead(root, "como-funciona", marca) + body + footer(root, marca))
+
+
+def controller(marca: dict) -> str:
+    # LGPD, art. 9º, III e IV: identificação e contato do controlador.
+    if not marca.get("razao_social"):
+        return ""
+    cnpj = f", CNPJ {e(marca['cnpj'])}" if marca.get("cnpj") else ""
+    return f"\n  <p>Controladora dos dados: {e(marca['razao_social'])}{cnpj}.</p>"
+
+
+def withdrawal_channels(marca: dict) -> str:
+    # Decreto 7.962/2013, art. 5º: informar os meios para exercer o arrependimento,
+    # que pode ser feito pela mesma ferramenta usada na contratação (§ 1º).
+    meios = ["pelo mesmo canal em que você fez o pedido"]
+    if marca.get("email"):
+        meios.append(f"pelo e-mail {e(marca['email'])}")
+    return " ou ".join(meios)
 
 
 def page_privacy(cat: dict) -> str:
@@ -496,10 +603,12 @@ def page_privacy(cat: dict) -> str:
   <h1 class="title">Privacidade</h1>
   <!-- RASCUNHO: revisar com advogado antes de publicar (LGPD). -->
   <p class="lede">Este site não usa cookies de rastreamento e não coleta dados pessoais.</p>
-  <p>Quando você encomenda, os dados que você nos envia pelo WhatsApp (nome, contato, endereço de entrega e medidas) são usados apenas para produzir, cobrar e entregar a sua peça, e para emitir a nota fiscal. O pagamento é processado pelo Mercado Pago, que tem a própria política de privacidade.</p>
+  <p>As fontes tipográficas do site são carregadas do Google Fonts: como em qualquer acesso a um servidor, o Google recebe o endereço IP do seu aparelho. Se você chegou por um link de divulgação, a mensagem de encomenda pode trazer uma referência desse link (por exemplo, “Ref.: instagram”), que você vê antes de enviar. Ela serve apenas para sabermos por onde as pessoas conhecem a Couture.</p>
+  <p>Quando você encomenda, os dados que você nos envia pelo WhatsApp (nome, contato, endereço de entrega e medidas) são usados apenas para produzir, cobrar e entregar a sua peça, e para emitir a nota fiscal. Compartilhamos só o necessário com o Mercado Pago, que processa o pagamento e tem a própria política de privacidade, e com a transportadora que faz a entrega.</p>{controller(marca)}
   <p>Guardamos esses dados pelo tempo exigido por lei para fins fiscais. Você pode pedir acesso, correção ou exclusão dos seus dados a qualquer momento{f' pelo e-mail {e(marca["email"])}' if marca.get('email') else ''}.</p>
 </article>"""
-    return (head(f"Privacidade · {marca['nome']}", "Como a Couture trata os seus dados.", root, None)
+    return (head(f"Privacidade · {marca['nome']}", "Como a Couture trata os seus dados.", root,
+                 public_url(marca, "privacidade/"), site_name=marca["nome"])
             + masthead(root, "", marca) + body + footer(root, marca))
 
 
@@ -507,8 +616,15 @@ def page_privacy(cat: dict) -> str:
 
 
 def write(path: Path, html: str) -> None:
+    # LF on every OS: the output is committed and must not change with the machine.
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(html, encoding="utf-8")
+    path.write_text(html, encoding="utf-8", newline="\n")
+
+
+def content_hash(path: Path) -> str:
+    # Line endings normalised, so a CRLF checkout yields the same ?v= as the LF
+    # file that is committed and served (see .gitattributes).
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:10]
 
 
 def build(strict: bool = False) -> int:
@@ -527,7 +643,8 @@ def build(strict: bool = False) -> int:
         shutil.copytree(ROOT / "fotos", OUT / "fotos")
     ASSET_VERSION.clear()
     for path in (ROOT / "assets").iterdir():
-        ASSET_VERSION[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()[:10]
+        ASSET_VERSION[path.name] = content_hash(path)
+    BUILD["preview"] = bool(blockers)
 
     pages = {"index.html": page_home(cat),
              "como-funciona/index.html": page_how(cat),
@@ -548,7 +665,7 @@ def build(strict: bool = False) -> int:
           .replace("__PRECACHE__", json.dumps(precache, ensure_ascii=False)))
     print(f"vitrine gerada em {OUT} ({len(pages)} páginas, cache {version})")
     if blockers:
-        print("\nNÃO PUBLICAR AINDA:", *blockers, sep="\n  - ")
+        print("\nNÃO PUBLICAR AINDA (as páginas saem com noindex):", *blockers, sep="\n  - ")
         return 1 if strict else 0
     print("pronta para publicar")
     return 0

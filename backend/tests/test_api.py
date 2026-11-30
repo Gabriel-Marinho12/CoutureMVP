@@ -19,7 +19,8 @@ from tests.test_rpc import FakeCluster
 
 API_KEY = "test-key-atelier-a-0001"
 OTHER_KEY = "test-key-atelier-b-0002"
-KEYS = {API_KEY: "atelier-a", OTHER_KEY: "atelier-b"}
+DEFAULT_KEY = "test-key-default-0003"
+KEYS = {API_KEY: "atelier-a", OTHER_KEY: "atelier-b", DEFAULT_KEY: "default"}
 
 
 def auth(key=API_KEY):
@@ -179,6 +180,23 @@ async def test_other_principal_cannot_take_over_a_failed_hash(env):
     assert [e["event"] for e in events] == ["received", "hashed", "duplicate"]
 
 
+async def test_other_principal_cannot_take_over_a_failed_legacy_hash(env):
+    # Rows registered before principals existed (owner NULL) belong to
+    # `default`, not to anyone (CLAUDE.md §3.1).
+    client, cluster, _ = env
+    cluster.send_error = {"code": -32002, "message": "simulation failed",
+                          "data": {"err": {"InstructionError": [0, "Custom"]}, "logs": []}}
+    data = png_bytes((8, 8, 8))
+    _, events = await upload(client, data)
+    assert events[-1]["event"] == "failed"
+    client.store.update_design(events[1]["design_id"], owner=None)  # as a pre-principal row
+    cluster.send_error = None
+    _, events = await upload(client, data, key=OTHER_KEY)
+    assert [e["event"] for e in events] == ["received", "hashed", "duplicate"]
+    _, events = await upload(client, data, key=DEFAULT_KEY)
+    assert events[-1]["event"] == "confirmed"
+
+
 async def test_certificate_is_idempotent_per_order(env):
     client, _, minter = env
     _, events = await upload(client, png_bytes())
@@ -217,6 +235,34 @@ async def test_certificate_hourly_limit(env):
              for i in range(6)]
     assert codes == [201] * 5 + [429]
     assert len(minter.minted) == 5
+
+
+async def test_replay_at_the_hourly_limit_still_returns_the_certificate(env):
+    # A replay mints nothing, so a spend cap must not turn it into a 429: a
+    # client retrying after a dropped connection has to get its certificate back.
+    client, _, minter = env
+    _, events = await upload(client, png_bytes())
+    design_id = events[-1]["design"]["id"]
+    owners = [str(Keypair().pubkey()) for _ in range(5)]
+    first = [await certify(client, design_id, owner, order_id=f"o-{i}") for i, owner in enumerate(owners)]
+    assert [r.status_code for r in first] == [201] * 5
+    replay = await certify(client, design_id, owners[0], order_id="o-0")
+    assert replay.status_code == 200 and replay.json()["id"] == first[0].json()["id"]
+    assert (await certify(client, design_id, str(Keypair().pubkey()), order_id="o-0")).status_code == 409
+    assert (await certify(client, design_id, str(Keypair().pubkey()), order_id="o-9")).status_code == 429
+    assert len(minter.minted) == 5
+
+
+async def test_metadata_name_matches_the_minted_name(env):
+    client, _, minter = env
+    response = await client.post(
+        "/api/designs", files={"file": ("v.png", png_bytes((5, 5, 5)), "image/png")},
+        data={"title": "Vestido de seda bordado à mão, coleção Várzea", "designer": "Ateliê"}, headers=auth())
+    design_id = [json.loads(line) for line in response.text.splitlines()][-1]["design"]["id"]
+    cert = (await certify(client, design_id, str(Keypair().pubkey()))).json()
+    metadata = (await client.get(f"/api/certificates/{cert['id']}/metadata.json")).json()
+    assert metadata["name"] == minter.minted[0]["name"]
+    assert len(metadata["name"].encode()) <= 32
 
 
 async def test_unauthenticated_upload_rejected_before_body_is_read(env):

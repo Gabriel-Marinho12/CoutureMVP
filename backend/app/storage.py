@@ -15,6 +15,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
+from .config import DEFAULT_PRINCIPAL
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS designs (
     id            TEXT PRIMARY KEY,
@@ -176,6 +178,7 @@ class Store:
         The boolean is True when the caller now owns registration: a new
         record, or a previously failed one *of the same principal* reset to
         pending. Another principal can never take over a hash, even a failed one.
+        Legacy rows (owner NULL) belong to the `default` principal, not to anyone.
         """
         with self._tx() as db:
             row = db.execute("SELECT * FROM designs WHERE sha256 = ?", (sha256,)).fetchone()
@@ -186,7 +189,7 @@ class Store:
                     " status, created_at, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (design_id, sha256, title, designer, filename, content_type, size_bytes, PENDING, now(), owner),
                 )
-            elif row["status"] == FAILED and row["owner"] in (None, owner):
+            elif row["status"] == FAILED and (row["owner"] or DEFAULT_PRINCIPAL) == owner:
                 design_id = row["id"]
                 db.execute(
                     "UPDATE designs SET title = ?, designer = ?, filename = ?, status = ?, error = NULL,"
@@ -250,6 +253,10 @@ class Store:
                 (cert_id, design_id, owner, PENDING, now(), order_id, issued_by),
             )
             return _certificate(db.execute("SELECT * FROM certificates WHERE id = ?", (cert_id,)).fetchone()), True
+
+    def certificate_for_order(self, design_id: str, order_id: str) -> Certificate | None:
+        row = self._one("SELECT * FROM certificates WHERE design_id = ? AND order_id = ?", design_id, order_id)
+        return _certificate(row) if row else None
 
     def count_certificates_for(self, design_id: str) -> int:
         row = self._one("SELECT COUNT(*) AS n FROM certificates WHERE design_id = ? AND status != ?", design_id, FAILED)

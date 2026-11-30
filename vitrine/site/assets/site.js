@@ -3,9 +3,21 @@
 //    e a seção visível na rolagem (scroll-spy).
 // 2. Mede a barra do topo para a rolagem suave parar logo abaixo dela.
 // 3. Registra o service worker (cache para navegação instantânea).
+// 4. Guarda a origem da visita (utm_source/utm_campaign do link de entrada).
 (function () {
   'use strict';
   document.documentElement.classList.add('js');
+
+  // ---- origem da visita -------------------------------------------------------
+  // Só nesta aba (sessionStorage), sem cookies e sem dados pessoais. A ficha de
+  // encomenda (encomenda.js) inclui a referência na mensagem do WhatsApp, onde
+  // o cliente a vê antes de enviar: assim cada pedido tem o canal de origem.
+  try {
+    const params = new URLSearchParams(location.search);
+    const clean = (value) => (value || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40);
+    const ref = [clean(params.get('utm_source')), clean(params.get('utm_campaign'))].filter(Boolean).join('/');
+    if (ref) sessionStorage.setItem('couture.ref', ref);
+  } catch { /* sem storage: o pedido segue sem referência */ }
 
   const masthead = document.querySelector('.masthead');
   const nav = document.querySelector('.nav');

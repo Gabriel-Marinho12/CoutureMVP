@@ -14,6 +14,10 @@
   const sizes = [...form.querySelectorAll('input[name="tamanho"]')];
   if (sizes.length === 1) sizes[0].checked = true;
 
+  // Canal de origem da visita, gravado por site.js a partir dos parâmetros utm_.
+  let ref = '';
+  try { ref = sessionStorage.getItem('couture.ref') || ''; } catch { /* sem storage */ }
+
   function choices() {
     const size = form.querySelector('input[name="tamanho"]:checked')?.value || null;
     const options = [...form.querySelectorAll('fieldset[data-option]')].map((set) => [
@@ -33,6 +37,7 @@
       `Olá! Quero encomendar a peça ${form.dataset.peca}, de ${form.dataset.designer}.`,
       size ? `Tamanho: ${size}.` : null,
       ...options.map(([name, value]) => `${name}: ${value}.`),
+      ref ? `Ref.: ${ref}` : null,
     ].filter(Boolean).join('\n');
     button.href = `${button.dataset.base}?text=${encodeURIComponent(message)}`;
     button.classList.toggle('is-waiting', !size);

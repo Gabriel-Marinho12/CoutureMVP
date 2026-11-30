@@ -1,6 +1,6 @@
 ---
 name: Couture
-description: An archive for a maison's designs, sealed on Solana.
+description: The house style of Couture, a maison of made-to-order pieces by independent designers.
 colors:
   paper: "#f4efe6"
   vellum: "#faf7f1"
@@ -304,6 +304,36 @@ on-chain proof. It is the system's one moment of ceremony.
 A full-screen room in Sunk Linen. The canvas is the only shadowed element. A
 blurred Paper veil with an italic serif note covers the work when the window
 loses focus. Close is a light serif "×".
+
+## Storefront components (vitrine, Phase 0)
+
+The storefront in `vitrine/assets/vitrine.css` applies this system to a shop.
+It keeps paper, ink, the single bronze accent, square corners and hairlines,
+with a slightly smaller display size (40 to 88px) and a 20px minimum gutter.
+
+- **Masthead:** wordmark on the left, centred nav, the order contact on the
+  right. One 1px bronze indicator glides under the current nav item, following
+  clicks and the section in view.
+- **Piece card:** a 3:4 frame on Vellum with a Rule Soft hairline, then the name
+  (serif, 22px), the designer (14px, Ink Soft) and the price (16px, tabular
+  figures). Nothing sits over the photo.
+- **Price block:** the price in the serif at 28px; installments and the Pix price
+  below in 14px Ink Soft.
+- **Facts:** a list split by Rule Soft hairlines (lead time, edition, shipping).
+- **Chips** (size and options): at least 48 × 48px, 1px Rule border on Vellum.
+  Selected: Ink fill with Vellum text. Focus: 2px Ink outline, offset 3px.
+- **Order slip (signature):** a Vellum panel with a 1px Rule border, an italic
+  serif title in Ink Soft and the client's choices in one line, announced
+  politely to screen readers as it changes.
+- **Order steps:** four steps on a top rule, each numbered in a 26px circle
+  with a bronze border and Saddle Bronze Text numerals.
+- **Placeholder:** while there is no photo, an SVG frame with the hairline "C"
+  and an italic note in Ink Mute ("Foto da piloto em breve", "Retrato em
+  breve").
+- **Example badge:** 1px Terracotta border and text, 11px tracked uppercase. It
+  marks content that must not be published.
+- **Buttons:** as above. "Waiting" (no size chosen yet) shows the outline state;
+  disabled is 55% opacity with a not-allowed cursor.
 
 ## Do's and Don'ts
 

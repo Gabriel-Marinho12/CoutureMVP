@@ -1,4 +1,8 @@
-"""Authorship registry: a design's SHA-256 written on-chain with the SPL Memo program (v2)."""
+"""Possession registry: a design's SHA-256 written on-chain with the SPL Memo program (v2).
+
+The record proves that whoever registered the file held it at that time. It is
+not proof of authorship (CLAUDE.md §1).
+"""
 
 from __future__ import annotations
 
