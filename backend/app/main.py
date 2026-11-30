@@ -31,7 +31,7 @@ from solders.pubkey import Pubkey
 
 from . import imaging
 from .config import DEV_PRINCIPAL, Settings, load_settings
-from .registration import CertificateRefused, Registrar
+from .registration import CertificateRefused, Registrar, certificate_name
 from .solana.cnft import CnftMinter, CnftUnavailable
 from .solana.rpc import SolanaError, SolanaRpc
 from .solana.wallet import load_keypair
@@ -351,7 +351,7 @@ def create_app(settings: Settings | None = None, *, registrar: Registrar | None 
         design = _design_or_404(registrar, cert.design_id)
         image = f"{settings.public_base_url}/api/designs/{design.id}/thumbnail.webp" if design.has_preview else ""
         return {
-            "name": f"Couture · {design.title}"[:32],
+            "name": certificate_name(design.title),  # same bytes as the on-chain name
             "symbol": "COUTURE",
             "description": (
                 f"Certificate of authenticity for “{design.title}” by {design.designer}. "

@@ -51,6 +51,11 @@ def fit_utf8(text: str, max_bytes: int) -> str:
     return text.encode()[:max_bytes].decode(errors="ignore")
 
 
+def certificate_name(title: str) -> str:
+    """The asset name: the same string on-chain and in the metadata JSON wallets read."""
+    return fit_utf8(f"Couture · {title}", NFT_NAME_MAX_BYTES)
+
+
 @dataclass
 class Job:
     events: list[dict[str, Any]] = field(default_factory=list)
@@ -185,6 +190,13 @@ class Registrar:
         """
         if not design_owned_by(design, principal):
             raise CertificateRefused(403, "only the designer who registered this design can issue its certificates")
+        existing = self.store.certificate_for_order(design.id, order_id)
+        if existing is not None and existing.status != FAILED:
+            # Idempotent replay: nothing is minted, so the spend caps below do
+            # not apply. A client retrying after a dropped answer gets it back.
+            if existing.owner != owner:
+                raise CertificateRefused(409, "this order already has a certificate for a different wallet")
+            return existing, False
         tree = self.merkle_tree()
         if not tree:
             raise CnftUnavailable("no Merkle tree configured; run `python -m app.cli create-tree`")
@@ -203,7 +215,7 @@ class Registrar:
 
     async def _mint(self, design: Design, cert: Certificate, tree: str) -> Certificate:
         owner = cert.owner
-        name = fit_utf8(f"Couture · {design.title}", NFT_NAME_MAX_BYTES)
+        name = certificate_name(design.title)
         try:
             result = await self.minter.mint(tree=tree, owner=owner, name=name, uri=self.metadata_uri(cert.id))
         except ConfirmationUnknown as exc:
