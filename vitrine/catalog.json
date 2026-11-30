@@ -1,5 +1,5 @@
 {
-  "_leia_me": "Catálogo da vitrine da Fase 0. Edite este arquivo e rode `python vitrine/build.py`. Tudo com \"exemplo\": true aparece com o selo 'Exemplo' e bloqueia a publicação (o build avisa). Preços em reais, sem centavos. Fotos: caminhos relativos a vitrine/ (ex.: fotos/robe-1.jpg), em retrato 3:4.",
+  "_leia_me": "Catálogo da vitrine da Fase 0. Edite este arquivo e rode `python vitrine/build.py`. Tudo com \"exemplo\": true aparece com o selo 'Exemplo' e bloqueia a publicação; enquanto houver bloqueio, o build avisa e as páginas saem com noindex. Preços em reais, sem centavos (o preço no Pix é arredondado para baixo, nunca dá menos desconto que o anunciado). Fotos: caminhos relativos a vitrine/, dentro de vitrine/fotos/ (ex.: fotos/robe-1.jpg), em retrato 3:4. marca.url_publica: endereço final do site (ativa canonical, og:url e og:image, a prévia do link no WhatsApp). marca.frete: uma frase com o valor e o prazo do frete (ex.: 'Frete grátis para todo o Brasil, com rastreio, em até 5 dias úteis.'), exigida pelo Decreto 7.962/2013. marca.textos_legais_revisados: true só depois que o advogado revisar os textos de trocas e privacidade.",
   "marca": {
     "nome": "Couture",
     "frase": "Desenhos de novos designers, feitos à mão para você.",
@@ -11,6 +11,8 @@
     "cnpj": null,
     "razao_social": null,
     "endereco": null,
+    "frete": null,
+    "textos_legais_revisados": false,
     "prazo_padrao_semanas": 4,
     "desconto_pix_percentual": 5,
     "parcelas_sem_juros": 6

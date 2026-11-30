@@ -1,8 +1,8 @@
 // Gerado por vitrine/build.py: não edite à mão.
 // Precache de todas as páginas e assets desta versão: navegação instantânea
 // e funcionamento offline. Cada build muda VERSION, e o cache antigo é apagado.
-const VERSION = 'couture-ed8fbb73f0fe';
-const PRECACHE = ["./", "index.html", "como-funciona/index.html", "privacidade/index.html", "pecas/vestido-varanda/index.html", "pecas/camisa-janela/index.html", "pecas/saia-mapa/index.html", "pecas/lenco-traco/index.html", "designers/helena-vasques/index.html", "designers/theo-amaral/index.html", "assets/encomenda.js?v=1bf2929cf1", "assets/site.js?v=e25ef7671b", "assets/vitrine.css?v=de14912dd0"];
+const VERSION = 'couture-ad42e12c74f8';
+const PRECACHE = ["./", "index.html", "como-funciona/index.html", "privacidade/index.html", "pecas/vestido-varanda/index.html", "pecas/camisa-janela/index.html", "pecas/saia-mapa/index.html", "pecas/lenco-traco/index.html", "designers/helena-vasques/index.html", "designers/theo-amaral/index.html", "assets/encomenda.js?v=f6398e6ebf", "assets/site.js?v=4a80603acf", "assets/vitrine.css?v=de14912dd0"];
 const FONTS = 'couture-fonts';
 
 self.addEventListener('install', (event) => {

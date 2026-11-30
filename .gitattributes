@@ -1,0 +1,16 @@
+# Text files are stored and checked out with LF on every OS.
+# vitrine/build.py hashes assets into their ?v= URLs and the service worker
+# version: with CRLF checkouts (Windows, core.autocrlf=true) a rebuild changed
+# every page even when nothing had changed.
+* text=auto eol=lf
+
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.webp binary
+*.avif binary
+*.gif  binary
+*.ico  binary
+*.pdf  binary
+*.woff binary
+*.woff2 binary
